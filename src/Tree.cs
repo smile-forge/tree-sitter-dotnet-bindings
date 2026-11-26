@@ -19,7 +19,7 @@ public class Tree : IDisposable, ICloneable
     /// </summary>
     /// <param name="self">The native pointer to the tree.</param>
     /// <param name="source">The source code associated with the tree.</param>
-    internal Tree(IntPtr self, string source)
+    internal Tree(IntPtr self, TextSource source)
     {
         _self = self;
         _source = source;
@@ -35,7 +35,13 @@ public class Tree : IDisposable, ICloneable
     /// <summary>
     /// Gets the source code that this syntax tree was parsed from.
     /// </summary>
-    public string Source => _source;
+    public string Source => _source is StringTextSource text ? text.Text : _source.GetText(0, _source.Length);
+
+    /// <summary>
+    /// Gets the source code that this syntax tree was parsed from, as it was read — a stretch at a time, where it was parsed from a
+    /// <see cref="TextSource"/> other than one string.
+    /// </summary>
+    public TextSource Text => _source;
 
     /// <summary>
     /// Gets the root node of the syntax tree.
@@ -60,7 +66,7 @@ public class Tree : IDisposable, ICloneable
     /// <returns>The string content.</returns>
     public string GetText(int startIndex, int endIndex)
     {
-        return _source.Substring(startIndex, endIndex - startIndex);
+        return _source.GetText(startIndex, endIndex);
     }
 
     /// <summary>
@@ -133,6 +139,6 @@ public class Tree : IDisposable, ICloneable
     }
 
     readonly IntPtr _self;
-    readonly string _source;
+    readonly TextSource _source;
     int _isDisposed;
 }

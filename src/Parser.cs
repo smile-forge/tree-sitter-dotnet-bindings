@@ -6,6 +6,7 @@
 //
 
 using static TreeSitter.Native;
+using System.Runtime.InteropServices;
 
 namespace TreeSitter;
 
@@ -150,7 +151,71 @@ public class Parser : IDisposable, IEquatable<Parser>
 
         var oldTreePtr = oldTree?.Self ?? IntPtr.Zero;
         var tree = ts_parser_parse_string_encoding(Self, oldTreePtr, source, (uint)source.Length * 2, InputEncoding.UTF16LE);
+        return tree != IntPtr.Zero ? new Tree(tree, TextSource.Of(source)) : null;
+    }
+
+    /// <summary>
+    /// Parse source code read a stretch at a time from <paramref name="source"/>, and update the previous syntax tree — without the
+    /// source ever being copied into one string.
+    /// </summary>
+    /// <param name="source">The source code.</param>
+    /// <param name="oldTree">The previous syntax tree.</param>
+    /// <returns>The syntax tree, which reads the text of its nodes from <paramref name="source"/>.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> is <see langword="null"/>.</exception>
+    /// <remarks>See <see cref="Parse(string, Tree?)"/> for how <paramref name="oldTree"/> is reused.</remarks>
+    public Tree? Parse(TextSource source, Tree? oldTree)
+    {
+        if (source == null)
+        {
+            throw new ArgumentNullException(nameof(source), "Source code cannot be null.");
+        }
+
+        if (source is StringTextSource text)
+        {
+            return Parse(text.Text, oldTree);
+        }
+
+        using var reader = new SourceReader(source);
+        var input = new TSInput { payload = IntPtr.Zero, read = reader.Callback, encoding = InputEncoding.UTF16LE, decode = IntPtr.Zero };
+        var tree = ts_parser_parse(Self, oldTree?.Self ?? IntPtr.Zero, input);
+
         return tree != IntPtr.Zero ? new Tree(tree, source) : null;
+    }
+
+    /// <summary>Hands the parser the source a stretch at a time, from a buffer pinned for the length of one parse.</summary>
+    sealed class SourceReader : IDisposable
+    {
+        const int Stretch = 16 * 1024;
+
+        readonly TextSource _source;
+        readonly char[] _buffer = new char[Stretch];
+        readonly TSReadCallback _read;
+        GCHandle _pinned;
+
+        internal SourceReader(TextSource source)
+        {
+            _source = source;
+            _pinned = GCHandle.Alloc(_buffer, GCHandleType.Pinned);
+            _read = Read;
+            Callback = Marshal.GetFunctionPointerForDelegate(_read);
+        }
+
+        internal IntPtr Callback { get; }
+
+        IntPtr Read(IntPtr payload, uint byteIndex, TSPoint position, out uint bytesRead)
+        {
+            var at = (int)(byteIndex / 2);
+            var count = at < _source.Length ? _source.Read(at, _buffer, _buffer.Length) : 0;
+
+            bytesRead = (uint)(count * 2);
+            return _pinned.AddrOfPinnedObject();
+        }
+
+        public void Dispose()
+        {
+            _pinned.Free();
+            GC.KeepAlive(_read);
+        }
     }
 
     /// <summary>
