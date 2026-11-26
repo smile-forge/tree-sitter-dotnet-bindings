@@ -71,6 +71,9 @@ internal static class Native
         internal TSLogCallback log;
     }
 
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    internal delegate IntPtr TSReadCallback(IntPtr payload, uint byte_index, TSPoint position, out uint bytes_read);
+
     [StructLayout(LayoutKind.Sequential)]
     internal struct TSInputEdit
     {
@@ -162,6 +165,9 @@ internal static class Native
 
     [DllImport(Libraries.TreeSitter, CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr ts_parser_parse_string_encoding(IntPtr self, IntPtr old_tree, [MarshalAs(UnmanagedType.LPWStr)] string text, uint length, InputEncoding encoding);
+
+    [DllImport(Libraries.TreeSitter, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr ts_parser_parse(IntPtr self, IntPtr old_tree, TSInput input);
 
     [DllImport(Libraries.TreeSitter, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void ts_parser_reset(IntPtr self);

@@ -25,6 +25,55 @@ public class ParserTests
     }
 
     [TestMethod]
+    public void ParsesTextReadAStretchAtATime_AsItParsesTheWholeString()
+    {
+        var sourceCode = string.Concat(Enumerable.Repeat("function f(a, b) { return a + b; }\n", 2000));
+        using var parser = new Parser(_javaScript);
+
+        using var whole = parser.Parse(sourceCode)!;
+        using var read = parser.Parse(new ChunkedSource(sourceCode), null)!;
+
+        Assert.AreEqual(whole.RootNode.Expression, read.RootNode.Expression);
+        Assert.AreEqual("return a + b;", read.RootNode.Children[1].GetChildForField("body")!.NamedChildren[0].Text);
+    }
+
+    [TestMethod]
+    public void ParsesTextReadAStretchAtATime_FromAnEditedTree()
+    {
+        var before = "let a = 1;\nlet b = 2;\n";
+        var after = "let a = 1;\nlet bb = 2;\n";
+        using var parser = new Parser(_javaScript);
+        using var tree = parser.Parse(new ChunkedSource(before), null)!;
+
+        tree.Edit(new Edit
+        {
+            StartIndex = 16,
+            OldEndIndex = 16,
+            NewEndIndex = 17,
+            StartPosition = new Point(1, 5),
+            OldEndPosition = new Point(1, 5),
+            NewEndPosition = new Point(1, 6),
+        });
+        using var again = parser.Parse(new ChunkedSource(after), tree)!;
+
+        Assert.AreEqual(parser.Parse(after)!.RootNode.Expression, again.RootNode.Expression);
+        Assert.AreEqual("bb", again.RootNode.Children[1].Children[1].Children[0].Text);
+    }
+
+    /// <summary>A source that hands out at most a few characters a read, so every seam between two reads is crossed.</summary>
+    private sealed class ChunkedSource(string text) : TextSource
+    {
+        public override int Length => text.Length;
+
+        public override int Read(int start, char[] buffer, int count)
+        {
+            var copied = Math.Max(0, Math.Min(Math.Min(count, 7), text.Length - start));
+            text.CopyTo(start, buffer, 0, copied);
+            return copied;
+        }
+    }
+
+    [TestMethod]
     public void ParsesTheTextWithinARange()
     {
         var sourceCode = "<span>hi</span><script>console.log('sup');</script>";
