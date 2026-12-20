@@ -520,10 +520,19 @@ public class Node : IEquatable<Node>
 
         public IEnumerator<Node> GetEnumerator()
         {
-            for (int i = 0; i < Count; i++)
+            // A cursor steps to the next sibling in constant time, where ts_node_child(i) walks from the first child on every call,
+            // so a node's children are read in one pass rather than one pass each.
+            using var cursor = new TreeCursor(node);
+            if (!cursor.GotoFirstChild())
             {
-                yield return this[i];
+                yield break;
             }
+
+            do
+            {
+                yield return cursor.CurrentNode;
+            }
+            while (cursor.GotoNextSibling());
         }
 
         IEnumerator IEnumerable.GetEnumerator()
@@ -552,10 +561,22 @@ public class Node : IEquatable<Node>
 
         public IEnumerator<Node> GetEnumerator()
         {
-            for (int i = 0; i < Count; i++)
+            // As for every child: one pass with a cursor, where ts_node_named_child(i) walks from the first child on every call.
+            using var cursor = new TreeCursor(node);
+            if (!cursor.GotoFirstChild())
             {
-                yield return this[i];
+                yield break;
             }
+
+            do
+            {
+                var child = cursor.CurrentNode;
+                if (child.IsNamed)
+                {
+                    yield return child;
+                }
+            }
+            while (cursor.GotoNextSibling());
         }
 
         IEnumerator IEnumerable.GetEnumerator()
